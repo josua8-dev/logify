@@ -1,4 +1,4 @@
-![Logify screenshot placeholder](https://placehold.co/1200x480?text=Logify+Screenshot)
+![Logify screenshot](screenshot.png)
 
 # Logify
 
