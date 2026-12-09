@@ -1,5 +1,6 @@
-<div style="text-align:center;>
-  ![Logify screenshot](screenshot.png)
+<div align="center">
+  <img src="screenshot.png" alt="Logify screenshot" width="600">
+
   <h1>Logify</h1>
 </div>
 
