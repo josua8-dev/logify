@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Training Log</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Log">
+<style>
+:root{--bg:#f6f6f4;--fg:#1a1a1a;--mut:#74746f;--card:#fff;--line:#e2e2dd;--acc:#1f6feb;--accfg:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111112;--fg:#ececea;--mut:#8d8d88;--card:#1c1c1e;--line:#2d2d30;--acc:#4c8dff;--accfg:#0b0b0c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111112;--fg:#ececea;--mut:#8d8d88;--card:#1c1c1e;--line:#2d2d30;--acc:#4c8dff;--accfg:#0b0b0c;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+body{max-width:560px;margin:0 auto;padding:0 14px 40px}
+header{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding:10px 0 8px;z-index:5}
+.date{display:flex;align-items:center;gap:8px}
+.date input{flex:1;text-align:center;font-weight:600}
+.nav{width:44px;height:40px;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:10px;font-size:18px}
+.tabs{display:flex;gap:6px;margin-top:8px}
+.tab{flex:1;padding:9px 0;border:1px solid var(--line);background:var(--card);color:var(--mut);border-radius:10px;font-size:14px;font-weight:600}
+.tab.on{background:var(--acc);color:var(--accfg);border-color:var(--acc)}
+.status{font-size:12px;color:var(--mut);height:16px;margin-top:6px;text-align:right}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}
+h3{margin:0 0 8px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input,select,textarea{width:100%;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 10px;min-height:40px}
+textarea{resize:vertical}
+.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+.sg{display:flex;gap:5px}
+.sg button{flex:1;min-height:40px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:9px;font:inherit;font-weight:600}
+.sg button.on{background:var(--acc);color:var(--accfg);border-color:var(--acc)}
+.btn{width:100%;min-height:44px;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:12px;font:inherit;font-weight:600;margin-top:8px}
+.btn.p{background:var(--acc);color:var(--accfg);border-color:var(--acc)}
+.x{border:none;background:none;color:var(--mut);font-size:13px;padding:6px}
+.top{display:flex;justify-content:space-between;align-items:center}
+.srpe{font-weight:700}
+.set{display:grid;grid-template-columns:22px 1fr 1fr 64px 28px;gap:6px;align-items:center;margin-top:6px}
+.set span{font-size:13px;color:var(--mut)}
+.set .x{padding:0}
+.sites{display:grid;grid-template-columns:48px 1fr;gap:6px 8px;align-items:center}
+.sites span{font-size:13px;color:var(--mut)}
+.sites .sg button{min-height:34px}
+pre,textarea.out{font:12px/1.35 ui-monospace,Menlo,monospace}
+.note{font-size:12px;color:var(--mut);margin:6px 0}
+</style>
+</head>
+<body>
+<header>
+  <div class="date"><button class="nav" data-a="prev">‹</button><input type="date" id="dt"><button class="nav" data-a="next">›</button></div>
+  <div class="tabs" id="tabs"></div>
+  <div class="status" id="st"></div>
+</header>
+<main id="app"></main>
+<script>
+const SITES=["shin","calf","sole","knee","hip"];
+const TYPES=["Lifting","Team practice","Shooting","Pickup","Game","Refereeing","Run","Coaching","Other"];
+const SECS=["Prepare","Power","Squat/Uni","Push+Pull","Braking","Ham/Add/Calf","Core","Mobility","Coordination"];
+const TABS=[["m","Morning"],["s","Sessions"],["l","Lifts"],["x","Export"]];
+let db=null,uid=null,cache={},mode="local",key="",tab="m",day=null,timer=null,range=1;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad=n=>String(n).padStart(2,"0");
+const keyOf=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const fmt=k=>k.slice(8)+"."+k.slice(5,7)+"."+k.slice(0,4);
+const shift=(k,n)=>{const d=new Date(k+"T12:00:00");d.setDate(d.getDate()+n);return keyOf(d)};
+const blank=()=>({m:{t:{}},s:[],l:[]});
+const getP=(o,p)=>p.split(".").reduce((c,k)=>c==null?c:c[k],o);
+function setP(o,p,v){const a=p.split(".");let c=o;for(let i=0;i<a.length-1;i++)c=c[a[i]];if(v===undefined||v==="")delete c[a[a.length-1]];else c[a[a.length-1]]=v}
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+function stat(t){const e=$("#st");e.textContent=t}
+function lsGet(k){try{const v=localStorage.getItem("jlog:"+k);return v?JSON.parse(v):null}catch(e){return null}}
+function lsSet(k,o){try{localStorage.setItem("jlog:"+k,JSON.stringify(o))}catch(e){}}
+
+async function init(){
+  let ok=false;
+  try{
+    const boot=(async()=>{
+      if(!(window.claude&&claude.use))return;
+      const u=await claude.use("user");const d=await claude.use("db");
+      if(!u||!d)return;
+      const id=await u.id();if(!id)return;
+      const snap=await d.collection("data/users/"+id).get();
+      snap.docs.forEach(x=>{cache[x.id]=x.data()});
+      db=d;uid=id;ok=true;
+    })();
+    await Promise.race([boot,new Promise(r=>setTimeout(r,10000))]);
+  }catch(e){ok=false}
+  if(ok&&db)mode="db";
+  else{db=null;mode="local";try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.indexOf("jlog:")===0)cache[k.slice(5)]=JSON.parse(localStorage.getItem(k))}}catch(e){}}
+  go(keyOf(new Date()));
+  stat(mode==="db"?"Synced":"Saved on this device only");
+}
+function go(k){key=k;$("#dt").value=k;day=clone(cache[k]||blank());if(!day.m)day.m={t:{}};if(!day.m.t)day.m.t={};day.s=day.s||[];day.l=day.l||[];render()}
+function dirty(){
+  cache[key]=clone(day);stat("Saving…");clearTimeout(timer);
+  timer=setTimeout(async()=>{
+    const o=clone(day);
+    if(mode==="db"){try{await db.collection("data/users/"+uid).doc(key).set(o);stat("Saved")}catch(e){lsSet(key,o);stat("Sync failed, saved on this device")}}
+    else{lsSet(key,o);stat("Saved on this device only")}
+  },600);
+}
+
+function seg(path,a,b){const v=getP(day,path);let h='<div class="sg">';for(let i=a;i<=b;i++)h+=`<button data-b="${path}" data-v="${i}" class="${v===i?"on":""}">${i}</button>`;return h+"</div>"}
+function inp(path,attrs){return `<input data-b="${path}" value="${esc(getP(day,path))}" ${attrs||""}>`}
+function sitesBlock(base){return '<div class="sites">'+SITES.map(s=>`<span>${s}</span>${seg(base+"."+s,0,5)}`).join("")+"</div>"}
+
+function vMorning(){
+  return `<div class="card"><h3>Sleep</h3>
+  <div class="row"><div><label>Hours</label>${inp("m.sleep",'inputmode="decimal" placeholder="8.5"')}</div><div><label>Bed</label>${inp("m.bed",'type="time"')}</div><div><label>Wake</label>${inp("m.wake",'type="time"')}</div></div>
+  <label>Quality (1 very good, 5 very bad)</label>${seg("m.sq",1,5)}</div>
+  <div class="card"><h3>How I feel (1 very good, 5 very bad)</h3>
+  <label>Fatigue</label>${seg("m.fat",1,5)}<label>Soreness</label>${seg("m.sor",1,5)}<label>Stress</label>${seg("m.str",1,5)}<label>Mood / motivation</label>${seg("m.mood",1,5)}</div>
+  <div class="card"><h3>Tissue this morning (0-5 pain)</h3>${sitesBlock("m.t")}<label>Stairs / first steps</label>${seg("m.t.stairs",0,5)}</div>
+  <div class="card"><label style="margin-top:0">Notes</label><textarea rows="3" data-b="m.notes">${esc(day.m.notes)}</textarea></div>`;
+}
+function vSessions(){
+  let h=day.s.map((s,i)=>{const p="s."+i;const sr=(+s.rpe&&+s.min)?s.rpe*s.min:null;
+  return `<div class="card"><div class="top"><h3>Session ${i+1}</h3><button class="x" data-a="delS" data-i="${i}">Remove</button></div>
+  <select data-b="${p}.type"><option value="">Type…</option>${TYPES.map(t=>`<option ${s.type===t?"selected":""}>${t}</option>`).join("")}</select>
+  <label>RPE (whole session, 1-10)</label>${seg(p+".rpe",1,10)}
+  <div class="row"><div><label>Minutes</label>${inp(p+".min",'inputmode="numeric"')}</div><div><label>sRPE</label><div class="srpe" style="padding:9px 0">${sr==null?"n/a":sr}</div></div></div>
+  <label>Pain during / after (0-5)</label>${sitesBlock(p+".t")}
+  <label>Notes</label><textarea rows="2" data-b="${p}.notes">${esc(s.notes)}</textarea></div>`}).join("");
+  return h+'<button class="btn p" data-a="addS">+ Add session</button>';
+}
+function vLifts(){
+  let h=day.l.map((e,i)=>{const p="l."+i;
+  return `<div class="card"><div class="top"><h3>Exercise ${i+1}</h3><button class="x" data-a="delL" data-i="${i}">Remove</button></div>
+  <select data-b="${p}.sec"><option value="">Section…</option>${SECS.map(t=>`<option ${e.sec===t?"selected":""}>${t}</option>`).join("")}</select>
+  <label>Exercise</label>${inp(p+".ex",'placeholder="Bench press"')}
+  <label>Sets: reps, load kg, RIR</label>
+  ${(e.sets||[]).map((s,j)=>`<div class="set"><span>${j+1}</span>${inp(p+".sets."+j+".r",'placeholder="reps" autocapitalize="none"')}${inp(p+".sets."+j+".k",'placeholder="kg"')}${inp(p+".sets."+j+".rir",'placeholder="RIR"')}<button class="x" data-a="delSet" data-i="${i}" data-j="${j}">×</button></div>`).join("")}
+  <div class="row"><button class="btn" data-a="addSet" data-i="${i}">+ Set</button><button class="btn" data-a="dupSet" data-i="${i}">Copy last</button></div>
+  <label>Notes</label><textarea rows="2" data-b="${p}.notes">${esc(e.notes)}</textarea></div>`}).join("");
+  return h+'<button class="btn p" data-a="addL">+ Add exercise</button><div class="note">Reps can be text, e.g. "8 per leg". Blank RIR exports as n/a.</div>';
+}
+
+const n=v=>(v===undefined||v===null||v==="")?"n/a":String(v);
+const cell=v=>String(v).replace(/\|/g,"/").replace(/\s*\n+\s*/g," ").trim();
+function isEmpty(d){const m=d.m||{};const mm=Object.keys(m).filter(k=>k!=="t").length+Object.keys(m.t||{}).length;return !mm&&!(d.s||[]).length&&!(d.l||[]).length}
+function tissueStr(t){const a=SITES.concat(["stairs"]).filter(s=>t&&t[s]!==undefined).map(s=>s+" "+t[s]);return a.length?a.join(", "):"n/a"}
+function dayRow(k,d){
+  const m=d.m||{},ss=d.s||[];
+  const done=ss.filter(s=>s.type||s.rpe||s.min);
+  const sr=done.filter(s=>+s.rpe&&+s.min).reduce((a,s)=>a+s.rpe*s.min,0);
+  const anySr=done.some(s=>+s.rpe&&+s.min);
+  const tl=done.map(s=>{const t=tissueStr(s.t);return t==="n/a"?null:(s.type||"session")+": "+t}).filter(Boolean).join("; ")||"n/a";
+  const notes=[m.notes].concat(done.map(s=>s.notes?(s.type||"session")+": "+s.notes:null)).filter(Boolean).join(" / ")||"";
+  return "| "+[fmt(k),n(m.sleep),n(m.bed),n(m.wake),n(m.sq),n(m.fat),n(m.sor),n(m.str),n(m.mood),tissueStr(m.t),done.length?done.map(s=>s.type||"n/a").join(" + "):"none",done.length?done.map(s=>n(s.rpe)).join(" + "):"n/a",done.length?done.map(s=>n(s.min)).join(" + "):"n/a",anySr?sr:"n/a",tl,notes].map(cell).join(" | ")+" |";
+}
+function liftRows(k,d){
+  const rows=[];let first=true,lastSec=null;
+  (d.l||[]).forEach(e=>{
+    const sets=(e.sets||[]).filter(s=>s.r||s.k||s.rir);if(!e.ex&&!sets.length)return;
+    const groups=[];sets.forEach((s,i)=>{const g=groups[groups.length-1];if(g&&g.r===s.r&&g.k===s.k&&g.rir===s.rir)g.to=i+1;else groups.push({r:s.r,k:s.k,rir:s.rir,from:i+1,to:i+1})});
+    if(!groups.length)groups.push({from:"",to:"",r:undefined,k:undefined,rir:undefined});
+    groups.forEach((g,gi)=>{
+      const sec=(e.sec||"n/a");const showSec=gi===0&&sec!==lastSec;
+      rows.push("| "+[first?fmt(k):"",showSec?sec:"",gi===0?(e.ex||"n/a"):"",g.from===""?"n/a":(g.from===g.to?g.from:g.from+"-"+g.to),n(g.r),n(g.k),n(g.rir),gi===0?(e.notes||""):""].map(cell).join(" | ")+" |");
+      first=false;if(gi===0)lastSec=sec;
+    });
+  });
+  return rows;
+}
+function buildExport(){
+  const keys=[];for(let i=range-1;i>=0;i--)keys.push(shift(key,-i));
+  const dr=[],lr=[];
+  keys.forEach(k=>{const d=k===key?day:cache[k];if(!d||isEmpty(d))return;dr.push(dayRow(k,d));lr.push(...liftRows(k,d))});
+  if(!dr.length)return "Nothing logged for this range.";
+  let o="**Day log**\n\n| Date | Sleep h | Bed | Wake | Sleep quality | Fatigue | Soreness | Stress | Mood | Tissue AM | Session(s) | RPE | Min | sRPE | Tissue load | Notes |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n"+dr.join("\n");
+  if(lr.length)o+="\n\n**Training log**\n\n| Date | Section | Exercise | Set | Reps/Time | Load kg | RIR | Notes |\n|---|---|---|---|---|---|---|---|\n"+lr.join("\n");
+  return o;
+}
+function vExport(){
+  return `<div class="card"><h3>Export</h3><label style="margin-top:0">Range (ending on the selected date)</label>
+  <div class="sg">${[[1,"Day"],[3,"3 days"],[7,"7 days"]].map(r=>`<button data-a="rng" data-v="${r[0]}" class="${range===r[0]?"on":""}">${r[1]}</button>`).join("")}</div>
+  <textarea class="out" id="out" rows="14" readonly style="margin-top:10px">${esc(buildExport())}</textarea>
+  <button class="btn p" data-a="copy">Copy</button>
+  ${navigator.share?'<button class="btn" data-a="share">Share…</button>':""}
+  <div class="note">Paste into the chat. Missing fields export as n/a.</div></div>`;
+}
+
+function render(){
+  $("#tabs").innerHTML=TABS.map(t=>`<button class="tab ${tab===t[0]?"on":""}" data-a="tab" data-v="${t[0]}">${t[1]}</button>`).join("");
+  $("#app").innerHTML=({m:vMorning,s:vSessions,l:vLifts,x:vExport})[tab]();
+}
+
+document.addEventListener("input",e=>{
+  const t=e.target;if(!t.dataset||!t.dataset.b)return;
+  setP(day,t.dataset.b,t.value);dirty();
+  if(t.dataset.b.endsWith(".min")){const s=getP(day,t.dataset.b.replace(/\.min$/,""));const el=t.closest(".card").querySelector(".srpe");if(el)el.textContent=(+s.rpe&&+s.min)?s.rpe*s.min:"n/a"}
+});
+document.addEventListener("click",async e=>{
+  const sgb=e.target.closest("button[data-b]");
+  if(sgb){
+    const p=sgb.dataset.b,v=+sgb.dataset.v;const same=getP(day,p)===v;
+    setP(day,p,same?undefined:v);dirty();
+    if(p.endsWith(".rpe")){render();return}
+    sgb.parentElement.querySelectorAll("button").forEach(b=>b.classList.remove("on"));
+    if(!same)sgb.classList.add("on");return;
+  }
+  const b=e.target.closest("[data-a]");if(!b)return;
+  const a=b.dataset.a,i=+b.dataset.i,j=+b.dataset.j;
+  if(a==="prev")return go(shift(key,-1));
+  if(a==="next")return go(shift(key,1));
+  if(a==="tab"){tab=b.dataset.v;return render()}
+  if(a==="rng"){range=+b.dataset.v;return render()}
+  if(a==="addS")day.s.push({t:{}});
+  else if(a==="delS")day.s.splice(i,1);
+  else if(a==="addL")day.l.push({sets:[{}]});
+  else if(a==="delL")day.l.splice(i,1);
+  else if(a==="addSet")day.l[i].sets.push({});
+  else if(a==="dupSet"){const s=day.l[i].sets;s.push(clone(s[s.length-1]||{}))}
+  else if(a==="delSet")day.l[i].sets.splice(j,1);
+  else if(a==="copy"||a==="share"){
+    const ta=$("#out"),txt=ta.value;
+    if(a==="share"){try{await navigator.share({text:txt})}catch(err){}return}
+    let ok=false;try{await navigator.clipboard.writeText(txt);ok=true}catch(err){}
+    if(!ok){try{ta.focus();ta.select();ta.setSelectionRange(0,txt.length);ok=document.execCommand("copy")}catch(err){}}
+    b.textContent=ok?"Copied":"Select the text and copy it manually";setTimeout(()=>{b.textContent="Copy"},2000);return;
+  }
+  dirty();render();
+});
+$("#dt").addEventListener("change",e=>{if(e.target.value)go(e.target.value)});
+init();
+</script>
+</body>
+</html>
